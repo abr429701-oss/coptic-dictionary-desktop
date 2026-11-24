@@ -14,6 +14,7 @@ config.resolver.resolveRequest = (ctx, name, platform) => {
   }
   if (name === "expo-print") return { type: "sourceFile", filePath: path.join(__dirname, "utils", "desktopPrint.ts") };
   if (name === "react-native-view-shot") return { type: "sourceFile", filePath: path.join(__dirname, "utils", "desktopViewShot.ts") };
+  if (name === "expo-media-library") return { type: "sourceFile", filePath: path.join(__dirname, "utils", "desktopMedia.ts") };
   return (prev || ctx.resolveRequest)(ctx, name, platform);
 };
 module.exports = config;

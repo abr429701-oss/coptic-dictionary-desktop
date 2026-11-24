@@ -8,7 +8,7 @@ export async function captureRef(ref: any, o: any = {}) {
   const data = canvas.toDataURL(fmt, o.quality ?? 0.9);
   if (o.result === "base64") return data.split(",")[1];
   if (o.result === "data-uri") return data;
-  const uri = `${cacheDirectory}shot_${Date.now()}.${fmt === "image/png" ? "png" : "jpg"}`;
+  const uri = `${cacheDirectory}Coptic-Khmi-${new Date().toISOString().slice(0,19).replace(/[:T]/g, "-")}.${fmt === "image/png" ? "png" : "jpg"}`;
   await writeAsStringAsync(uri, data.split(",")[1], { encoding: "base64" });
   return uri;
 }
