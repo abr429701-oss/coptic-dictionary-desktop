@@ -39,7 +39,7 @@ if (typeof document !== "undefined" && DESKTOP_RTL_LAYOUT) {
 }
 if (typeof document !== "undefined") {
   const vs = document.createElement("style");
-  vs.textContent = "video{object-fit:contain !important;object-position:50% 50% !important;direction:ltr !important;margin-left:auto !important;margin-right:auto !important}[dir=\"auto\"]{unicode-bidi:plaintext !important}";
+  vs.textContent = "*::-webkit-scrollbar{display:none !important;width:0 !important;height:0 !important}video{object-fit:contain !important;object-position:50% 50% !important;direction:ltr !important;margin-left:auto !important;margin-right:auto !important}[dir=\"auto\"]{unicode-bidi:plaintext !important}";
   document.head.appendChild(vs);
 }
 if (typeof document !== "undefined") {
