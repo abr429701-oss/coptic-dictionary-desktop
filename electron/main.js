@@ -174,6 +174,19 @@ async function createWindow() {
       if (m && /export=download/.test(details.url)) return cb({ redirectURL: `http://127.0.0.1:${port}/gdrive/${m[1]}` });
       cb({});
     });
+  session.defaultSession.on('will-download', (_e, item) => {
+    const dir = app.getPath('downloads'); fs.mkdirSync(dir, { recursive: true });
+    const mt = item.getMimeType() || '';
+    const mext = /png/.test(mt) ? '.png' : /jpe?g/.test(mt) ? '.jpg' : /ogg|opus/.test(mt) ? '.ogg' : /mpeg|mp3/.test(mt) ? '.mp3' : /pdf/.test(mt) ? '.pdf' : '';
+    let fname = item.getFilename();
+    if (!path.extname(fname) || fname === 'download') fname = 'Coptic-Khmi-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + mext;
+    const ext = path.extname(fname);
+    const base = path.basename(fname, ext);
+    let target = path.join(dir, base + ext), n = 1;
+    while (fs.existsSync(target)) target = path.join(dir, `${base} (${n++})${ext}`);
+    item.setSavePath(target);
+    item.once('done', (_ev, state) => { if (state === 'completed') shell.showItemInFolder(target); });
+  });
   const win = new BrowserWindow({
     width: 1280, height: 900, minWidth: 420, minHeight: 600,
     backgroundColor: '#070202', title: 'Coptic ⲭⲏⲙⲓ',
