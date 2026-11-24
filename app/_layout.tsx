@@ -7,7 +7,8 @@ import { LocaleProvider } from "react-native-web/dist/cjs/modules/useLocale";
 // @ts-ignore
 import { LocaleProvider as LocaleProviderEsm } from "react-native-web/dist/modules/useLocale";
 // Desktop: behave like the Arabic-language phone (RTL layout), which the mobile styles are written for.
-if (typeof document !== "undefined") {
+const DESKTOP_RTL_LAYOUT = true; // user confirmed: his phone uses the Arabic-OS RTL layout
+if (typeof document !== "undefined" && DESKTOP_RTL_LAYOUT) {
   document.documentElement.setAttribute("dir", "rtl");
   try { (DesktopI18n as any).isRTL = true; } catch {}
   // React Native swaps textAlign left/right in RTL (left = start). react-native-web does not for these styles,
@@ -16,7 +17,7 @@ if (typeof document !== "undefined") {
   swapSheet.setAttribute("data-rtl-swap", "1");
   document.head.appendChild(swapSheet);
   swapSheet.textContent =
-    '[style*="text-align: left"]{text-align:right !important}[style*="text-align: right"]{text-align:left !important}[dir="auto"]{unicode-bidi:plaintext !important}';
+    '[style*="text-align: left"]{text-align:right !important}[style*="text-align: right"]{text-align:left !important}[dir="auto"]{unicode-bidi:plaintext !important}video{object-fit:contain !important;object-position:50% 50% !important;direction:ltr !important;margin-left:auto !important;margin-right:auto !important}';
   const done = new Set<string>();
   const scan = () => {
     let css = "";
@@ -35,6 +36,26 @@ if (typeof document !== "undefined") {
     if (css) swapSheet.textContent += css;
   };
   setInterval(scan, 700);
+}
+if (typeof document !== "undefined") {
+  const vs = document.createElement("style");
+  vs.textContent = "video{object-fit:contain !important;object-position:50% 50% !important;direction:ltr !important;margin-left:auto !important;margin-right:auto !important}[dir=\"auto\"]{unicode-bidi:plaintext !important}";
+  document.head.appendChild(vs);
+}
+if (typeof document !== "undefined") {
+  // Inputs: align by the first strong character of the value (or placeholder when empty), like the mobile app.
+  const fixInputs = () => {
+    document.querySelectorAll("input,textarea").forEach((el: any) => {
+      if (el.type && !["text", "search", ""].includes(el.type)) return;
+      const txt = (el.value || el.placeholder || "").replace(/[\u2066-\u2069]/g, "");
+      const m = /[A-Za-z\u0590-\u08FF\uFB1D-\uFEFC\u2C80-\u2CFF\u0370-\u03FF]/.exec(txt);
+      const rtl = m ? /[\u0590-\u08FF\uFB1D-\uFEFC]/.test(m[0]) : true;
+      el.style.setProperty("text-align", rtl ? "right" : "left", "important");
+      el.style.setProperty("direction", rtl ? "rtl" : "ltr", "important");
+    });
+  };
+  setInterval(fixInputs, 250);
+  document.addEventListener("input", fixInputs, true);
 }
 import { initAllBackgroundTasks } from "@/hooks/backgroundTasks";
 import { registerAudioBackgroundTask } from "@/hooks/audioBackgroundTask";
