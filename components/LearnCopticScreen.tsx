@@ -35,6 +35,7 @@ import { useAdmin } from "@/contexts/AdminContext";
 import Animated, { FadeInDown, FadeInUp, SlideInLeft } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import * as FileSystem from "expo-file-system/legacy";
+import { toPlayableUrl } from "@/utils/desktopFS";
 import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from "expo-web-browser";
 import * as MediaLibrary from 'expo-media-library';
@@ -110,7 +111,7 @@ let globalCertMappings: { [level: string]: any } = {};
 // ✅ رابط السيرفر المركزي الموحد
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz5KnoKYSa1cJAtMg4jZ2n5Rh5zlX3e1zXJG17saKB_4lj8KZYblVh26sH0DntSqfOFZg/exec";
 
-const isWeb = Platform.OS === "web";
+const isWeb = false; // desktop: Electron provides the file system, behave like the mobile app
 const STORAGE_DIR = !isWeb ? `${FileSystem.documentDirectory}coptic_learn/` : "";
 const GLOBAL_COVER_ID = "18FxsPyqqvc3hdUKiqKT-UNXT2Pn4PmPp";
 const LOCAL_COVER_PATH = STORAGE_DIR ? STORAGE_DIR + "global_lesson_cover.jpg" : "";
@@ -2707,7 +2708,7 @@ export function LearnCopticScreen() {
               logActivity("lesson_view", undefined, item.title); // تتبع المشاهدة للرؤى
             }} style={styles.thumbWrapper}>
               <ImageBackground
-                source={localCoverExists ? { uri: LOCAL_COVER_PATH } : { uri: `https://lh3.googleusercontent.com/d/${GLOBAL_COVER_ID}=w1000` }}
+                source={localCoverExists ? { uri: toPlayableUrl(LOCAL_COVER_PATH) as string } : { uri: `https://lh3.googleusercontent.com/d/${GLOBAL_COVER_ID}=w1000` }}
                 style={styles.thumbCover}
                 imageStyle={{ resizeMode: "cover" }}
               >
@@ -4542,7 +4543,7 @@ export function LearnCopticScreen() {
                       >
                         <View style={{ alignItems: 'center' }}>
                           <Image
-                            source={viewingOral.localOral ? { uri: viewingOral.localOral.startsWith("file://") ? viewingOral.localOral : `file://${viewingOral.localOral}` } : { uri: `https://lh3.googleusercontent.com/d/${extractDriveId(viewingOral.oralId || "")}=w1000` }}
+                            source={viewingOral.localOral ? { uri: toPlayableUrl(viewingOral.localOral) as string } : { uri: `https://lh3.googleusercontent.com/d/${extractDriveId(viewingOral.oralId || "")}=w1000` }}
                             style={[styles.mediaContent, { height: height * 0.45, width: width - 80, borderRadius: 20 }]}
                             resizeMode="contain"
                           />
@@ -4608,7 +4609,7 @@ export function LearnCopticScreen() {
           <View style={styles.mediaContainer} collapsable={false}>
             {viewingSummary && (
               <Image
-                source={viewingSummary.localSummary ? { uri: viewingSummary.localSummary.startsWith("file://") ? viewingSummary.localSummary : `file://${viewingSummary.localSummary}` } : { uri: `https://lh3.googleusercontent.com/d/${viewingSummary.summaryId}=w1000` }}
+                source={viewingSummary.localSummary ? { uri: toPlayableUrl(viewingSummary.localSummary) as string } : { uri: `https://lh3.googleusercontent.com/d/${viewingSummary.summaryId}=w1000` }}
                 style={styles.mediaContent}
                 resizeMode="contain"
               />
@@ -4789,13 +4790,13 @@ export function LearnCopticScreen() {
               <View style={{ flex: 1, width: "100%" }}>
                 <Video
                   ref={videoPlayerRef}
-                  source={activeVideo.localVideo ? { uri: activeVideo.localVideo.startsWith('file://') ? activeVideo.localVideo : `file://${activeVideo.localVideo}` } : { uri: `https://drive.google.com/uc?export=download&id=${extractDriveId(activeVideo.videoId)}` }}
+                  source={activeVideo.localVideo ? { uri: toPlayableUrl(activeVideo.localVideo) as string } : { uri: `https://drive.google.com/uc?export=download&id=${extractDriveId(activeVideo.videoId)}` }}
                   style={styles.mediaContent}
                   useNativeControls
                   resizeMode={ResizeMode.CONTAIN}
                   shouldPlay
                   usePoster={true}
-                  posterSource={localCoverExists ? { uri: LOCAL_COVER_PATH } : { uri: `https://lh3.googleusercontent.com/d/${GLOBAL_COVER_ID}=w1000` }}
+                  posterSource={localCoverExists ? { uri: toPlayableUrl(LOCAL_COVER_PATH) as string } : { uri: `https://lh3.googleusercontent.com/d/${GLOBAL_COVER_ID}=w1000` }}
                   posterStyle={{ resizeMode: 'cover' }}
                   onLoad={(status: any) => {
                     if (status.isLoaded && playbackPositions[activeVideo.videoId]) {
