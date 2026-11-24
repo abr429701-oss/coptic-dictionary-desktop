@@ -77,7 +77,9 @@ async function handleFs(req, res) {
         res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
         return fs.createReadStream(f, { start: a, end: b }).pipe(res);
       }
-      res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size });
+      const hd = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size };
+      if (q('dl')) hd['Content-Disposition'] = "attachment; filename*=UTF-8''" + encodeURIComponent(path.basename(f));
+      res.writeHead(200, hd);
       return fs.createReadStream(f).pipe(res);
     }
     if (op === 'info') {
@@ -85,6 +87,15 @@ async function handleFs(req, res) {
       if (!fs.existsSync(f)) return json(res, { exists: false });
       const st = fs.statSync(f);
       return json(res, { exists: true, isDirectory: st.isDirectory(), size: st.size, modificationTime: st.mtimeMs / 1000 });
+    }
+    if (op === 'print') {
+      const f = realPath(q('p')); fs.mkdirSync(path.dirname(f), { recursive: true });
+      const html = (await readBody(req)).toString();
+      const w = new BrowserWindow({ show: false, webPreferences: { offscreen: false } });
+      const hf = f + '.html'; fs.writeFileSync(hf, html); await w.loadFile(hf);
+      await new Promise(r => setTimeout(r, 800));
+      const pdf = await w.webContents.printToPDF({ pageSize: { width: 6, height: 10 }, margins: { marginType: 'none' }, printBackground: true });
+      w.destroy(); fs.rmSync(f + '.html', { force: true }); fs.writeFileSync(f, pdf); return json(res, { ok: true });
     }
     if (op === 'mkdir') { fs.mkdirSync(realPath(q('p')), { recursive: true }); return json(res, { ok: true }); }
     if (op === 'delete') { fs.rmSync(realPath(q('p')), { recursive: true, force: true }); return json(res, { ok: true }); }
@@ -176,16 +187,18 @@ async function createWindow() {
     });
   session.defaultSession.on('will-download', (_e, item) => {
     const dir = app.getPath('downloads'); fs.mkdirSync(dir, { recursive: true });
+    if (process.env.DBG) fs.appendFileSync('/tmp/dl.log', item.getURL().slice(0,200)+' '+item.getFilename()+' '+item.getMimeType()+'\n');
     const mt = item.getMimeType() || '';
     const mext = /png/.test(mt) ? '.png' : /jpe?g/.test(mt) ? '.jpg' : /ogg|opus/.test(mt) ? '.ogg' : /mpeg|mp3/.test(mt) ? '.mp3' : /pdf/.test(mt) ? '.pdf' : '';
     let fname = item.getFilename();
+    try { const pp = new URL(item.getURL()).searchParams.get('p'); if (pp && new URL(item.getURL()).searchParams.get('dl')) fname = decodeURIComponent(pp.split('/').pop()); } catch {}
     if (!path.extname(fname) || fname === 'download') fname = 'Coptic-Khmi-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + mext;
     const ext = path.extname(fname);
     const base = path.basename(fname, ext);
     let target = path.join(dir, base + ext), n = 1;
     while (fs.existsSync(target)) target = path.join(dir, `${base} (${n++})${ext}`);
     item.setSavePath(target);
-    item.once('done', (_ev, state) => { if (state === 'completed') shell.showItemInFolder(target); });
+    item.once('done', (_ev, state) => { if (state === 'completed' && !process.env.NO_REVEAL) shell.showItemInFolder(target); });
   });
   const win = new BrowserWindow({
     width: 1280, height: 900, minWidth: 420, minHeight: 600,

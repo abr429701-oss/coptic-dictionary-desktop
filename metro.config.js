@@ -9,6 +9,11 @@ config.resolver.resolveRequest = (ctx, name, platform) => {
   if (name === "expo-file-system/legacy" || name === "expo-file-system") {
     return { type: "sourceFile", filePath: path.join(__dirname, "utils", "desktopFS.ts") };
   }
+  if (name === "expo-sharing") {
+    return { type: "sourceFile", filePath: path.join(__dirname, "utils", "desktopSharing.ts") };
+  }
+  if (name === "expo-print") return { type: "sourceFile", filePath: path.join(__dirname, "utils", "desktopPrint.ts") };
+  if (name === "react-native-view-shot") return { type: "sourceFile", filePath: path.join(__dirname, "utils", "desktopViewShot.ts") };
   return (prev || ctx.resolveRequest)(ctx, name, platform);
 };
 module.exports = config;

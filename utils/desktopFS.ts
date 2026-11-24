@@ -36,6 +36,16 @@ export async function readDirectoryAsync(uri: string): Promise<string[]> { retur
 export async function copyAsync({ from, to }: { from: string; to: string }) { await call("copy", { from, to }); }
 export async function moveAsync({ from, to }: { from: string; to: string }) { await call("move", { from, to }); }
 export async function readAsStringAsync(uri: string, o?: { encoding?: string }) {
+  if (!/^file:\/\/\/(docs|cache)\//.test(uri)) {
+    const r = await fetch(uri);
+    if (o?.encoding === "base64") {
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(bin);
+    }
+    return r.text();
+  }
   return (await call("read", { p: uri, enc: o?.encoding === "base64" ? "base64" : "utf8" })).text();
 }
 export async function writeAsStringAsync(uri: string, content: string, o?: { encoding?: string }) {
