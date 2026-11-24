@@ -273,6 +273,26 @@ export async function screenshotWordCard(
 ): Promise<SaveResult> {
   // ── ويب ──────────────────────────────────────────────────────────────────
   if (Platform.OS === "web") {
+    // Desktop: capture the same card view the phone captures, then download it.
+    try {
+      if (viewRef?.current) {
+        const html2canvas = (await import("html2canvas")).default;
+        const root = viewRef.current as HTMLElement;
+        // html2canvas breaks Arabic letter joining when letter-spacing is set; neutralise it while capturing.
+        const touched: [HTMLElement, string][] = [];
+        root.querySelectorAll("*").forEach((n: any) => { touched.push([n, n.style.letterSpacing]); n.style.letterSpacing = "normal"; });
+        let canvas: HTMLCanvasElement;
+        try { canvas = await html2canvas(root, { backgroundColor: null, scale: 2, useCORS: true }); }
+        finally { touched.forEach(([n, v]) => { n.style.letterSpacing = v; }); }
+        const dataUri = canvas.toDataURL("image/png");
+        if (dataUri) {
+          const a = document.createElement("a");
+          a.href = dataUri; a.download = `${generateFileName(entry, options)}.png`;
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          return { ok: true, type: "image", fileName: a.download };
+        }
+      }
+    } catch (e) { console.log("card capture failed, using fallback", e); }
     await generateCardImageWeb(entry, options);
     return { ok: true, type: "image", fileName: `${generateFileName(entry, options)}.png` };
   }
