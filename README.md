@@ -31,7 +31,13 @@ after `npm run build:web`.
 - Audio and Drive/GitHub links use the same URLs as the mobile app and need an internet connection.
 - `app/` , `components/`, `hooks/` are copied from mobile and may drift. Re-copy files when the mobile app changes.
 
+## Known differences / limits
+
+- Learn Coptic lessons stream from Google Drive (via a local proxy built into the app). The mobile app's
+  "download whole level for offline" is disabled in the web code path and not yet ported to desktop.
+- Dictionary audio offline cache works through the browser cache (same as the mobile web path).
+
 ## Status
 
-First version. Verified: app starts in Electron, dictionary search works. Other screens (Bible, Learn Coptic,
-training, handwriting, share/export) have not all been tested on desktop.
+v1.0.1. Verified in Electron: dictionary search, Bible reader, Learn Coptic list and video playback, training menu,
+name-in-Coptic, favorites, history, download/sync, about. RTL text direction matches an Arabic phone (Arabic right-aligned, English left-aligned). Exams, handwriting and share/export still being tested.

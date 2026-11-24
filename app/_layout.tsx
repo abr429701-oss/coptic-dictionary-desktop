@@ -1,6 +1,41 @@
 // ⚠️ هذا السطر يجب أن يكون في أعلى الملف قبل أي شيء آخر
 // يسجّل مهام الخلفية مع TaskManager فور تحميل التطبيق
 import "@/hooks/backgroundTasks";
+import { I18nManager as DesktopI18n } from "react-native";
+// @ts-ignore
+import { LocaleProvider } from "react-native-web/dist/cjs/modules/useLocale";
+// @ts-ignore
+import { LocaleProvider as LocaleProviderEsm } from "react-native-web/dist/modules/useLocale";
+// Desktop: behave like the Arabic-language phone (RTL layout), which the mobile styles are written for.
+if (typeof document !== "undefined") {
+  document.documentElement.setAttribute("dir", "rtl");
+  try { (DesktopI18n as any).isRTL = true; } catch {}
+  // React Native swaps textAlign left/right in RTL (left = start). react-native-web does not for these styles,
+  // so mirror that here: every text-align left/right rule (class or inline) is swapped.
+  const swapSheet = document.createElement("style");
+  swapSheet.setAttribute("data-rtl-swap", "1");
+  document.head.appendChild(swapSheet);
+  swapSheet.textContent =
+    '[style*="text-align: left"]{text-align:right !important}[style*="text-align: right"]{text-align:left !important}[dir="auto"]{unicode-bidi:plaintext !important}';
+  const done = new Set<string>();
+  const scan = () => {
+    let css = "";
+    for (const sh of Array.from(document.styleSheets)) {
+      if ((sh.ownerNode as any)?.getAttribute?.("data-rtl-swap")) continue;
+      let rules: CSSRuleList;
+      try { rules = sh.cssRules; } catch { continue; }
+      for (const r of Array.from(rules)) {
+        const m = /^(\.[\w-]+)\s*\{[^}]*?text-align:\s*(left|right)/.exec(r.cssText);
+        if (m && !done.has(m[1])) {
+          done.add(m[1]);
+          css += `${m[1]}{text-align:${m[2] === "left" ? "right" : "left"} !important}`;
+        }
+      }
+    }
+    if (css) swapSheet.textContent += css;
+  };
+  setInterval(scan, 700);
+}
 import { initAllBackgroundTasks } from "@/hooks/backgroundTasks";
 import { registerAudioBackgroundTask } from "@/hooks/audioBackgroundTask";
 
@@ -303,6 +338,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      <LocaleProvider direction="rtl"><LocaleProviderEsm direction="rtl">
       <SplashProvider>
         <LanguageProvider>
           <AdminProvider>
@@ -324,6 +360,7 @@ export default function RootLayout() {
           </AdminProvider>
         </LanguageProvider>
       </SplashProvider>
+      </LocaleProviderEsm></LocaleProvider>
     </SafeAreaProvider>
   );
 }
