@@ -98,15 +98,19 @@ export function DesktopUpdateNotice() {
 
 const styles = StyleSheet.create({
   overlay: {
-    position: "absolute",
+    // Viewport-fixed so the notice stays centered even when the Electron
+    // document is wider than the window (zoom) - absolute would center on the document.
+    position: "fixed",
     top: 0,
     left: 0,
     right: 0,
     alignItems: "center",
+    paddingHorizontal: 12,
     zIndex: 9999,
   } as any,
   card: {
     marginTop: 12,
+    width: "100%",
     maxWidth: 520,
     backgroundColor: "#8B1A1A",
     borderRadius: 12,
