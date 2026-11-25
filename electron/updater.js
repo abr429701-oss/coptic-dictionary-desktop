@@ -221,9 +221,19 @@ function relaunchInto(staged) {
   app.quit();
 }
 
+// Health acknowledgment: a running new build removes the previous .bak beside
+// the install root. Until a new build boots and calls this, the backup stays.
+function cleanupStaleBackup() {
+  const root = installRoot();
+  if (!root) return;
+  const bak = root + '.bak';
+  try { if (fs.existsSync(bak)) fs.rmSync(bak, { recursive: true, force: true }); } catch {}
+}
+
 function registerIpc(ipcMain) {
+  cleanupStaleBackup();
   ipcMain.handle('update.downloadAndStage', (_e, url, sha256) => downloadAndStage(url, sha256));
   ipcMain.handle('update.relaunch', (_e, extractedRoot) => relaunchInto(extractedRoot));
 }
 
-module.exports = { registerIpc, downloadAndStage, extractZip, sha256File, writeSwapScript };
+module.exports = { registerIpc, downloadAndStage, extractZip, sha256File, writeSwapScript, cleanupStaleBackup };
