@@ -1,0 +1,51 @@
+name: capture-windows-demo
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download v1.0.9 release zip
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://api.github.com/repos/${{ github.repository }}/releases/assets/789369729" -Headers @{Authorization = "Bearer ${{ secrets.GITHUB_TOKEN }}"; Accept = "application/octet-stream"} -OutFile app.zip
+          Expand-Archive app.zip -DestinationPath app
+          Get-ChildItem -Recurse app -Filter *.exe | ForEach-Object { $_.FullName }
+
+      - name: Launch app and record desktop
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force capture | Out-Null
+          $exe = (Get-ChildItem -Recurse app -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1).FullName
+          Write-Host "Launching $exe"
+          ffmpeg -y -f gdigrab -framerate 15 -i desktop -t 150 -pix_fmt yuv420p capture/demo.mp4 2> capture/ffmpeg.log &
+          Start-Sleep -Seconds 3
+          Start-Process $exe
+          Start-Sleep -Seconds 30
+          ffmpeg -y -f gdigrab -frames:v 1 -i desktop capture/01-launched.png 2>> capture/ffmpeg.log
+          # Focus app window and type a search
+          $wshell = New-Object -ComObject wscript.shell
+          $titles = @('coptic', 'Khmi', 'dictionary')
+          foreach ($t in $titles) { if ($wshell.AppActivate($t)) { Write-Host "Activated $t"; break } }
+          Start-Sleep -Seconds 2
+          $wshell.SendKeys('love')
+          Start-Sleep -Seconds 5
+          ffmpeg -y -f gdigrab -frames:v 1 -i desktop capture/02-search-typed.png 2>> capture/ffmpeg.log
+          $wshell.SendKeys('{ENTER}')
+          Start-Sleep -Seconds 6
+          ffmpeg -y -f gdigrab -frames:v 1 -i desktop capture/03-results.png 2>> capture/ffmpeg.log
+          Start-Sleep -Seconds 60
+          Write-Host "Done"
+
+      - name: Upload capture artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-demo-capture
+          path: capture/
+          retention-days: 1
