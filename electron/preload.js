@@ -8,6 +8,13 @@
  */
 const { contextBridge, ipcRenderer } = require('electron');
 
+contextBridge.exposeInMainWorld('khmiUpdate', {
+  // download update zip, verify sha256 when given, extract to staging
+  downloadAndStage: (url, sha256) => ipcRenderer.invoke('update.downloadAndStage', url, sha256),
+  // swap staged build over the install dir and relaunch
+  relaunch: (extractedRoot) => ipcRenderer.invoke('update.relaunch', extractedRoot),
+});
+
 contextBridge.exposeInMainWorld('khmiNotifications', {
   // items[] -> { accepted, rejected }; items validated in main
   syncSchedule: (items) => ipcRenderer.invoke('notifications.syncSchedule', items),

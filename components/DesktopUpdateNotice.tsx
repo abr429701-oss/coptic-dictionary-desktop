@@ -8,7 +8,7 @@ const METADATA_BASE = "https://raw.githubusercontent.com/abr429701-oss/coptic-kh
 const DISMISS_KEY = "@coptic/desktop-update-notice-dismissed-v1";
 
 type PlatformKey = "windows" | "linux" | "macos";
-type UpdateMetadata = { version?: string; notes?: string; url?: string };
+type UpdateMetadata = { version?: string; notes?: string; url?: string; sha256?: string };
 
 const isNewerVersion = (current: string, latest: string): boolean => {
   const c = String(current).split(".").map(Number);
@@ -34,6 +34,8 @@ const detectDesktopPlatform = (): PlatformKey | null => {
 export function DesktopUpdateNotice() {
   const [info, setInfo] = useState<UpdateMetadata | null>(null);
   const [visible, setVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     const key = detectDesktopPlatform();
@@ -69,6 +71,22 @@ export function DesktopUpdateNotice() {
   if (!visible || !info) return null;
   const url = String(info.url || "").trim();
 
+  // In-app download+install is available only inside Electron (preload exposes khmiUpdate).
+  const khmiUpdate: any = (globalThis as any).khmiUpdate;
+  const inApp = !!khmiUpdate;
+
+  const handleDownload = async () => {
+    if (!inApp) { Linking.openURL(url); return; }
+    setBusy(true);
+    try {
+      const staged = await khmiUpdate.downloadAndStage(url, info.sha256 || null);
+      await khmiUpdate.relaunch(staged); // quits the app; swap script completes install
+    } catch (e) {
+      setBusy(false);
+      setError("تعذر التنزيل داخل التطبيق — افتح الرابط في المتصفح");
+    }
+  };
+
   const dismiss = async () => {
     setVisible(false);
     try {
@@ -81,10 +99,11 @@ export function DesktopUpdateNotice() {
       <View style={styles.card}>
         <Text style={styles.title}>متوفر إصدار جديد من التطبيق ({info.version})</Text>
         {!!info.notes && <Text style={styles.notes}>{info.notes}</Text>}
+        {!!error && <Text style={styles.notes}>{error}</Text>}
         <View style={styles.row}>
           {!!url && (
-            <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => Linking.openURL(url)}>
-              <Text style={styles.btnTextPrimary}>تنزيل</Text>
+            <Pressable style={[styles.btn, styles.btnPrimary]} disabled={busy} onPress={handleDownload}>
+              <Text style={styles.btnTextPrimary}>{busy ? "جاري التنزيل..." : inApp ? "تنزيل وتثبيت" : "تنزيل"}</Text>
             </Pressable>
           )}
           <Pressable style={styles.btn} onPress={dismiss}>
