@@ -1156,7 +1156,7 @@ export function LearnCopticScreen() {
   const linkLocalLessons = async (data: Lesson[]) => {
     if (isWeb) return data;
     return await Promise.all(data.map(async (lesson: Lesson) => {
-      const vId = extractDriveId(lesson.videoId);
+      const vId = lessonStableId(lesson.videoId);
       const vPath = STORAGE_DIR + `v_${vId}.mp4`;
       const vInfo = vId ? await FileSystem.getInfoAsync(vPath).catch(() => null) : null;
 
@@ -1199,7 +1199,7 @@ export function LearnCopticScreen() {
   // فحص قرص سريع لدرس واحد عند الضغط: الملف قد يكون محملاً قبل اكتمال إعادة الربط بعد إعادة التشغيل
   const resolveLocalVideoOnDisk = async (lesson: Lesson): Promise<string | undefined> => {
     if (isWeb || !STORAGE_DIR) return undefined;
-    const vId = extractDriveId(lesson.videoId);
+    const vId = lessonStableId(lesson.videoId);
     if (!vId) return undefined;
     const vPath = STORAGE_DIR + `v_${vId}.mp4`;
     const info = await FileSystem.getInfoAsync(vPath).catch(() => null);
@@ -1352,6 +1352,30 @@ export function LearnCopticScreen() {
     return url;
   };
 
+  // هوية الدرس الثابتة: معرّف درايف كما هو، أو بصمة قصيرة ثابتة للرابط المباشر.
+  // لا يتغيّر بتغيّر الاستضافة طالما قيمة videoId في الشيت ثابتة.
+  const lessonStableId = (videoId: string): string => {
+    const v = (videoId || "").trim();
+    if (/^https?:\/\//.test(v) && !/drive\.google\.com|docs\.google\.com/.test(v)) {
+      let h1 = 0x811c9dc5;
+      let h2 = 0x9e3779b9;
+      for (let i = 0; i < v.length; i += 1) {
+        const c = v.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 0x01000193);
+        h2 = Math.imul(h2 ^ c, 0x85ebca6b);
+      }
+      return `u${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}`;
+    }
+    return extractDriveId(v);
+  };
+
+  // رابط التشغيل/التحميل: رابط مباشر غير درايف يُستخدم كما هو، وإلا رابط درايف المعتاد.
+  const lessonVideoUrl = (videoId: string): string => {
+    const v = (videoId || "").trim();
+    if (/^https?:\/\//.test(v) && !/drive\.google\.com|docs\.google\.com/.test(v)) return v;
+    return `https://drive.google.com/uc?export=download&id=${extractDriveId(v)}&confirm=t`;
+  };
+
   const pickPhoto = async () => {
     try {
       setIsPickingPhoto(true);
@@ -1444,10 +1468,10 @@ export function LearnCopticScreen() {
       Alert.alert("تنبيه", "التحميل أوفلاين غير متاح في نسخة الويب.");
       return;
     }
-    const vId = extractDriveId(lesson.videoId);
+    const vId = lessonStableId(lesson.videoId);
     setDownloadingId(vId);
     try {
-      const vUrl = `https://drive.google.com/uc?export=download&id=${vId}&confirm=t`;
+      const vUrl = lessonVideoUrl(lesson.videoId);
       const vPath = STORAGE_DIR + `v_${vId}.mp4`;
       const vTmpPath = vPath + ".tmp";
 
@@ -1746,10 +1770,10 @@ export function LearnCopticScreen() {
         }
 
         // 2. Video
-        const vId = extractDriveId(item.videoId);
+        const vId = lessonStableId(item.videoId);
         if (vId) {
           tasks.push((async () => {
-            const vUrl = `https://drive.google.com/uc?export=download&id=${vId}&confirm=t`;
+            const vUrl = lessonVideoUrl(item.videoId);
             const vPath = STORAGE_DIR + `v_${vId}.mp4`;
             const vTmpPath = vPath + ".tmp";
 
@@ -4901,7 +4925,7 @@ export function LearnCopticScreen() {
               <View style={{ flex: 1, width: "100%" }}>
                 <Video
                   ref={videoPlayerRef}
-                  source={activeVideo.localVideo ? { uri: toPlayableUrl(activeVideo.localVideo) as string } : { uri: `https://drive.google.com/uc?export=download&id=${extractDriveId(activeVideo.videoId)}` }}
+                  source={activeVideo.localVideo ? { uri: toPlayableUrl(activeVideo.localVideo) as string } : { uri: lessonVideoUrl(activeVideo.videoId) }}
                   style={styles.mediaContent}
                   useNativeControls
                   resizeMode={ResizeMode.CONTAIN}
