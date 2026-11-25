@@ -72,8 +72,10 @@ export function DesktopUpdateNotice() {
   const url = String(info.url || "").trim();
 
   // In-app download+install is available only inside Electron (preload exposes khmiUpdate).
+  // In-app install requires a sha256 in the feed: installing remote executables
+  // without integrity verification is not acceptable; without it we open the browser.
   const khmiUpdate: any = (globalThis as any).khmiUpdate;
-  const inApp = !!khmiUpdate;
+  const inApp = !!khmiUpdate && !!String(info.sha256 || "").trim();
 
   const handleDownload = async () => {
     if (!inApp) { Linking.openURL(url); return; }
