@@ -231,9 +231,12 @@ function cleanupStaleBackup() {
 }
 
 function registerIpc(ipcMain) {
-  cleanupStaleBackup();
   ipcMain.handle('update.downloadAndStage', (_e, url, sha256) => downloadAndStage(url, sha256));
   ipcMain.handle('update.relaunch', (_e, extractedRoot) => relaunchInto(extractedRoot));
+  // Health gate: the sole backup is removed only after the renderer confirms a
+  // user-visible healthy load (dictionary data rendered), never at process
+  // startup. A build that crashes before readiness keeps its .bak.
+  ipcMain.handle('update.confirmHealthy', () => cleanupStaleBackup());
 }
 
 module.exports = { registerIpc, downloadAndStage, extractZip, sha256File, writeSwapScript, cleanupStaleBackup };

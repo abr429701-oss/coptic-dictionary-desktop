@@ -12,7 +12,8 @@ contextBridge.exposeInMainWorld('khmiUpdate', {
   // download update zip, verify sha256 when given, extract to staging
   downloadAndStage: (url, sha256) => ipcRenderer.invoke('update.downloadAndStage', url, sha256),
   // swap staged build over the install dir and relaunch
-  relaunch: (extractedRoot) => ipcRenderer.invoke('update.relaunch', extractedRoot),
+  relaunch: (extractedRoot) => ipcRenderer.invoke('update.relaunch',
+    confirmHealthy: () => ipcRenderer.invoke('update.confirmHealthy'), extractedRoot),
 });
 
 contextBridge.exposeInMainWorld('khmiNotifications', {
