@@ -8,7 +8,8 @@ const METADATA_BASE = "https://raw.githubusercontent.com/abr429701-oss/coptic-kh
 const DISMISS_KEY = "@coptic/desktop-update-notice-dismissed-v1";
 
 type PlatformKey = "windows" | "linux" | "macos";
-type UpdateMetadata = { version?: string; notes?: string; url?: string; sha256?: string };
+type PerArch = string | { x64?: string; arm64?: string };
+type UpdateMetadata = { version?: string; notes?: string; url?: PerArch; sha256?: PerArch };
 
 const isNewerVersion = (current: string, latest: string): boolean => {
   const c = String(current).split(".").map(Number);
@@ -69,19 +70,20 @@ export function DesktopUpdateNotice() {
   }, []);
 
   if (!visible || !info) return null;
-  const url = String(info.url || "").trim();
+  const url = typeof info.url === "string" ? info.url.trim() : "";
 
   // In-app download+install is available only inside Electron (preload exposes khmiUpdate).
   // In-app install requires a sha256 in the feed: installing remote executables
   // without integrity verification is not acceptable; without it we open the browser.
   const khmiUpdate: any = (globalThis as any).khmiUpdate;
-  const inApp = !!khmiUpdate && !!String(info.sha256 || "").trim();
+  const hasHash = typeof info.sha256 === "string" ? !!info.sha256.trim() : !!(info.sha256 && (info.sha256.x64 || info.sha256.arm64));
+  const inApp = !!khmiUpdate && hasHash;
 
   const handleDownload = async () => {
     if (!inApp) { Linking.openURL(url); return; }
     setBusy(true);
     try {
-      const staged = await khmiUpdate.downloadAndStage(url, info.sha256 || null);
+      const staged = await khmiUpdate.downloadAndStage(info.url, info.sha256 || null);
       await khmiUpdate.relaunch(staged); // quits the app; swap script completes install
     } catch (e) {
       setBusy(false);
