@@ -1,4 +1,5 @@
-const { app, BrowserWindow, shell, Menu, session } = require('electron');
+const { app, BrowserWindow, shell, Menu, session, dialog } = require('electron');
+const APP_PORT = 47839;
 const https = require('https');
 const http = require('http');
 const fs = require('fs');
@@ -158,8 +159,8 @@ function fetchDrive(url, req, res, hops) {
   }).on('error', () => { res.writeHead(502); res.end(); });
 }
 
-function startServer(root) {
-  return new Promise((resolve) => {
+function startServer(root, port = APP_PORT) {
+  return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       if (req.url.startsWith('/__fs/')) return handleFs(req, res);
       const gm = req.url.match(/^\/gdrive\/([A-Za-z0-9_-]+)/);
@@ -171,13 +172,29 @@ function startServer(root) {
       res.writeHead(200, { 'Content-Type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream' });
       fs.createReadStream(f).pipe(res);
     });
-    srv.listen(0, '127.0.0.1', () => resolve(srv.address().port));
+    // Fixed port keeps the localhost origin stable so localStorage (favorites,
+    // history, settings) survives app restarts. No silent ephemeral fallback:
+    // a taken port is handled loudly in createWindow.
+    srv.once('error', reject);
+    srv.listen(port, '127.0.0.1', () => resolve(srv.address().port));
   });
 }
 
 async function createWindow() {
   const root = path.join(__dirname, '..', 'dist');
-  const port = await startServer(root);
+  let port;
+  try {
+    port = await startServer(root);
+  } catch (e1) {
+    await new Promise((r) => setTimeout(r, 500));
+    try {
+      port = await startServer(root);
+    } catch (e2) {
+      dialog.showErrorBox('Coptic Khmi', 'Cannot start: local port ' + APP_PORT + ' is in use by another program. Close it and try again.');
+      app.quit();
+      return;
+    }
+  }
   session.defaultSession.webRequest.onBeforeRequest(
     { urls: ['https://drive.google.com/uc*'] },
     (details, cb) => {
@@ -217,5 +234,14 @@ async function createWindow() {
   win.loadURL(`http://127.0.0.1:${port}/`);
 }
 
-app.whenReady().then(createWindow);
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const w = BrowserWindow.getAllWindows()[0];
+    if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
+  });
+  app.whenReady().then(createWindow);
+}
 app.on('window-all-closed', () => app.quit());
