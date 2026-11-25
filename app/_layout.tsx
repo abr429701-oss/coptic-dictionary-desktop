@@ -115,6 +115,7 @@ import { NotificationModal } from "@/components/NotificationModal";
 import { useEngagementNotifications } from "@/hooks/useEngagementNotifications";
 import { useAppUpdate, BACKGROUND_UPDATE_TASK } from "@/hooks/useAppUpdate";
 import { UpdateForcedModal } from "@/components/UpdateForcedModal";
+import { DesktopUpdateNotice } from "@/components/DesktopUpdateNotice";
 import * as TaskManager from 'expo-task-manager';
 import * as BackgroundFetch from 'expo-background-fetch';
 import * as Notifications from 'expo-notifications';
@@ -355,6 +356,8 @@ function AppContent() {
       {/* Desktop: mobile push-notification modal disabled */}
 
       {/* Desktop: mobile store update prompt disabled */}
+
+      {splashDone && <DesktopUpdateNotice />}
     </QueryClientProvider>
   );
 }
