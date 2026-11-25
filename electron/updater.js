@@ -115,7 +115,9 @@ function writeSwapScript(stagedRoot, appDir, exeName, oldPid) {
 function pickArch(v) {
   if (v == null || typeof v === 'string') return v || null;
   const a = process.arch === 'arm64' ? 'arm64' : 'x64';
-  return v[a] || v.x64 || null;
+  // Never substitute another architecture's payload: a missing matching arch
+  // fails safely (no install), it does not install an unrunnable build.
+  return v[a] || null;
 }
 
 // Verify the staged payload actually looks like an install before touching the live one.
@@ -152,14 +154,48 @@ function preflightEnvironment() {
   catch { throw new Error('unzip not available on this system'); }
 }
 
+function freeBytes(dir) {
+  try {
+    const st = fs.statfsSync(dir);
+    return Number(st.bavail) * Number(st.bsize);
+  } catch { return null; }
+}
+
+function headContentLength(url) {
+  return new Promise((resolve) => {
+    try {
+      const mod = url.startsWith('https') ? require('https') : require('http');
+      const req = mod.request(url, { method: 'HEAD' }, (res) => {
+        res.resume();
+        const len = Number(res.headers['content-length']);
+        resolve(Number.isFinite(len) && len > 0 ? len : null);
+      });
+      req.on('error', () => resolve(null));
+      req.setTimeout(8000, () => { req.destroy(); resolve(null); });
+      req.end();
+    } catch { resolve(null); }
+  });
+}
+
 async function downloadAndStage(urlOrMap, shaOrMap, onProgress, exeNameOverride) {
   preflightEnvironment();
   const url = pickArch(urlOrMap);
   const expectedSha256 = pickArch(shaOrMap);
-  if (!url || !/^https?:\/\//.test(url)) throw new Error('update url must be http(s)');
+  if (!url) throw new Error('no update payload for this architecture (' + process.arch + ')');
+  if (!/^https?:\/\//.test(url)) throw new Error('update url must be http(s)');
   if (!expectedSha256) throw new Error('update requires a sha256 for this architecture');
   const dir = stagingDir();
   fs.mkdirSync(dir, { recursive: true });
+  // Disk-space preflight BEFORE any download/extract: a failed update must
+  // leave the old install untouched. Peak usage is zip + extracted payload.
+  const free = freeBytes(dir);
+  const zipLen = await headContentLength(url);
+  if (free != null) {
+    const need = zipLen != null
+      ? zipLen * 7 + 256 * 1024 * 1024
+      : 1536 * 1024 * 1024; // unknown size: conservative floor
+    if (free < need) throw new Error('insufficient disk space for update');
+  }
   const zipPath = path.join(dir, 'update.zip');
   await downloadTo(url, zipPath, onProgress);
   if (expectedSha256) {

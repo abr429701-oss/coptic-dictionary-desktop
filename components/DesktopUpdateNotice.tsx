@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Platform, View, Text, Pressable, Linking, StyleSheet } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
+import { APP_VERSION } from "@/lib/appVersion";
 
 // Per-platform update metadata lives in the public metadata-only repo coptic-khmi-updates.
 const METADATA_BASE = "https://raw.githubusercontent.com/abr429701-oss/coptic-khmi-updates/main";
@@ -32,6 +32,14 @@ const detectDesktopPlatform = (): PlatformKey | null => {
   return null;
 };
 
+// Real build architecture: the Electron preload bridge exposes process.arch.
+// Returns null only outside Electron (this notice renders inside Electron
+// only), where we must never guess x64 on an arm64 machine.
+const detectBuildArch = (): "x64" | "arm64" | null => {
+  const a = (globalThis as { khmiUpdate?: { arch?: string } }).khmiUpdate?.arch;
+  return a === "x64" || a === "arm64" ? a : null;
+};
+
 export function DesktopUpdateNotice() {
   const [info, setInfo] = useState<UpdateMetadata | null>(null);
   const [visible, setVisible] = useState(false);
@@ -54,7 +62,7 @@ export function DesktopUpdateNotice() {
         if (!res.ok) return;
         const data: UpdateMetadata = await res.json();
         const latest = String(data.version || "").trim();
-        const current = Constants.expoConfig?.version || "0.0.0";
+        const current = APP_VERSION;
         if (!latest || !isNewerVersion(current, latest)) return;
         const dismissedVersion = await AsyncStorage.getItem(DISMISS_KEY);
         if (cancelled || dismissedVersion === latest) return;
@@ -70,7 +78,18 @@ export function DesktopUpdateNotice() {
   }, []);
 
   if (!visible || !info) return null;
-  const url = typeof info.url === "string" ? info.url.trim() : "";
+  const arch = detectBuildArch();
+  const pickPerArch = (value: UpdateMetadata["url"]): string => {
+    if (!value) return "";
+    if (typeof value === "string") return value.trim();
+    // Never guess an architecture: use the real build arch, or stay empty and
+    // let the UI offer explicit per-arch choices instead of a wrong download.
+    if (arch && value[arch]) return value[arch]!.trim();
+    return "";
+  };
+  const url = pickPerArch(info.url);
+  const urlIsMap = !!info.url && typeof info.url !== "string";
+  const altArch = arch === "arm64" ? "x64" : arch === "x64" ? "arm64" : null;
 
   // In-app download+install is available only inside Electron (preload exposes khmiUpdate).
   // In-app install requires a sha256 in the feed: installing remote executables
@@ -105,11 +124,28 @@ export function DesktopUpdateNotice() {
         {!!info.notes && <Text style={styles.notes}>{info.notes}</Text>}
         {!!error && <Text style={styles.notes}>{error}</Text>}
         <View style={styles.row}>
-          {!!url && (
+          {(inApp || !!url) && (
             <Pressable style={[styles.btn, styles.btnPrimary]} disabled={busy} onPress={handleDownload}>
               <Text style={styles.btnTextPrimary}>{busy ? "جاري التنزيل..." : inApp ? "تنزيل وتثبيت" : "تنزيل"}</Text>
             </Pressable>
           )}
+          {!inApp && !url && urlIsMap && (() => {
+            const map = info.url as { x64?: string; arm64?: string };
+            return (
+              <>
+                {!!map.x64 && (
+                  <Pressable style={styles.btn} onPress={() => Linking.openURL(map.x64!)}>
+                    <Text style={styles.btnText}>تنزيل نسخة Intel (x64)</Text>
+                  </Pressable>
+                )}
+                {!!map.arm64 && (
+                  <Pressable style={styles.btn} onPress={() => Linking.openURL(map.arm64!)}>
+                    <Text style={styles.btnText}>تنزيل نسخة Apple Silicon (arm64)</Text>
+                  </Pressable>
+                )}
+              </>
+            );
+          })()}
           <Pressable style={styles.btn} onPress={dismiss}>
             <Text style={styles.btnText}>لاحقًا</Text>
           </Pressable>
