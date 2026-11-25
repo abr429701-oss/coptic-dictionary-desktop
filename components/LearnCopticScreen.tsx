@@ -998,6 +998,8 @@ export function LearnCopticScreen() {
 
   useEffect(() => {
     const init = async () => {
+      // ابدأ ربط الدروس بالكاش والملفات المحلية فوراً قبل أي انتظار شبكة
+      fetchLessons();
       // تحميل كافة الكاشات للذاكرة الحية فوراً (Zero Latency)
       try {
         for (let lvl of ["1", "2"]) {
@@ -1025,16 +1027,18 @@ export function LearnCopticScreen() {
         const dirInfo = await FileSystem.getInfoAsync(STORAGE_DIR);
         if (!dirInfo.exists) await FileSystem.makeDirectoryAsync(STORAGE_DIR, { intermediates: true });
 
-        // التأكد من وجود الغلاف أوفلاين
-        const coverInfo = await FileSystem.getInfoAsync(LOCAL_COVER_PATH);
-        if (coverInfo.exists) {
-          setLocalCoverExists(true);
-        } else {
+        // الغلاف يُجلب في الخلفية دون حجب ربط المقاطع المحلية
+        void (async () => {
           try {
+            const coverInfo = await FileSystem.getInfoAsync(LOCAL_COVER_PATH);
+            if (coverInfo.exists) {
+              setLocalCoverExists(true);
+              return;
+            }
             await FileSystem.downloadAsync(`https://drive.google.com/uc?export=download&id=${GLOBAL_COVER_ID}`, LOCAL_COVER_PATH);
             setLocalCoverExists(true);
           } catch (e) { console.log("Cover download error", e); }
-        }
+        })();
       }
 
       const email = await AsyncStorage.getItem("@user_email");
@@ -1045,9 +1049,6 @@ export function LearnCopticScreen() {
 
       const positions = await AsyncStorage.getItem("@playback_positions_v1");
       if (positions) setPlaybackPositions(JSON.parse(positions));
-
-
-      fetchLessons();
     };
     init();
 
@@ -1195,6 +1196,48 @@ export function LearnCopticScreen() {
     }));
   };
 
+  // فحص قرص سريع لدرس واحد عند الضغط: الملف قد يكون محملاً قبل اكتمال إعادة الربط بعد إعادة التشغيل
+  const resolveLocalVideoOnDisk = async (lesson: Lesson): Promise<string | undefined> => {
+    if (isWeb || !STORAGE_DIR) return undefined;
+    const vId = extractDriveId(lesson.videoId);
+    if (!vId) return undefined;
+    const vPath = STORAGE_DIR + `v_${vId}.mp4`;
+    const info = await FileSystem.getInfoAsync(vPath).catch(() => null);
+    if (info && info.exists && !info.isDirectory && (info.size === undefined || info.size > 100 * 1024)) return vPath;
+    return undefined;
+  };
+
+  // فحص قرص سريع عند فتح الشفوي/الملخص: نفس حماية فجوة إعادة الربط لباقي وسائط الدرس
+  const resolveLocalMediaOnDisk = async (lesson: Lesson): Promise<{ localOral?: string; localSummary?: string }> => {
+    const out: { localOral?: string; localSummary?: string } = {};
+    if (isWeb || !STORAGE_DIR) return out;
+    const isL2 = lesson.level === "2" || lesson.level === "المستوى الثاني";
+    if (!lesson.localOral && !isL2) {
+      const oId = extractDriveId(lesson.oralId || "");
+      // نفس حماية linkLocalLessons: المعرف يجب أن يكون معرف درايف فعلي وليس نصاً
+      if (oId && oId.length < 100 && !oId.includes(" ") && !oId.includes("\n")) {
+        const oPath = STORAGE_DIR + `o_${oId}.jpg`;
+        const oInfo = await FileSystem.getInfoAsync(oPath).catch(() => null);
+        if (oInfo && oInfo.exists && !oInfo.isDirectory) out.localOral = oPath;
+      }
+    }
+    if (!lesson.localSummary && lesson.summaryId) {
+      const sPath = STORAGE_DIR + `s_${lesson.summaryId}.jpg`;
+      const sInfo = await FileSystem.getInfoAsync(sPath).catch(() => null);
+      if (sInfo && sInfo.exists && !sInfo.isDirectory) out.localSummary = sPath;
+    }
+    return out;
+  };
+
+  // دمج أي وسائط موجودة على القرص في عنصر الدرس عند فتح عارضه + عكسها على حالة القائمة
+  const withDiskMedia = async (item: Lesson): Promise<Lesson> => {
+    const onDisk = await resolveLocalMediaOnDisk(item);
+    if (!onDisk.localOral && !onDisk.localSummary) return item;
+    const merged = { ...item, ...onDisk };
+    setLessons(prev => prev.map(l => (l.videoId === item.videoId && l.title === item.title) ? { ...l, ...onDisk } : l));
+    return merged;
+  };
+
   const fetchLessons = async (isSilent = false) => {
     void isSilent;
     // Load the cached live list once; the bundled catalog already renders immediately.
@@ -1210,6 +1253,9 @@ export function LearnCopticScreen() {
             setLessons(linked);
           }
         } catch { }
+      } else {
+        // أول تشغيل بدون كاش: اربط القائمة المدمجة بأي ملفات موجودة على القرص فوراً دون انتظار الشبكة
+        try { setLessons(await linkLocalLessons(INITIAL_LESSON_DATA)); } catch { }
       }
     }
 
@@ -2758,10 +2804,19 @@ export function LearnCopticScreen() {
       <Animated.View entering={FadeInDown.delay(index * 100)} style={styles.lessonItemContainer}>
         <View style={[styles.lessonCard, { backgroundColor: isDark ? "#1C1B1A" : "#FFFFFF", borderColor: isDark ? "#39342B" : "#EAE5DC" }]}>
           <View style={styles.videoHost}>
-            <TouchableOpacity onPress={() => {
+            <TouchableOpacity onPress={async () => {
               triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-              setActiveVideo(item);
-              markAsWatched(item);
+              let videoToPlay = item;
+              if (!item.localVideo) {
+                // فحص فوري على القرص قبل اختيار المصدر: قد يكون الملف محملاً قبل اكتمال إعادة الربط
+                const onDisk = await resolveLocalVideoOnDisk(item);
+                if (onDisk) {
+                  videoToPlay = { ...item, localVideo: onDisk };
+                  setLessons(prev => prev.map(l => (l.videoId === item.videoId && l.title === item.title) ? { ...l, localVideo: onDisk } : l));
+                }
+              }
+              setActiveVideo(videoToPlay);
+              markAsWatched(videoToPlay);
               logActivity("lesson_view", undefined, item.title); // تتبع المشاهدة للرؤى
             }} style={styles.thumbWrapper}>
               <ImageBackground
@@ -2810,7 +2865,7 @@ export function LearnCopticScreen() {
         {/* أزرار الإجراءات: ملخص، تدريب/شفوي، امتحان */}
         <View style={styles.premiumActionsBar}>
           {item.summaryId && (
-            <TouchableOpacity style={styles.premiumActionBtn} onPress={() => { triggerHaptic(); setViewingSummary(item); logActivity("modal_open", undefined, `Summary: ${item.title}`); }}>
+            <TouchableOpacity style={styles.premiumActionBtn} onPress={async () => { triggerHaptic(); setViewingSummary(await withDiskMedia(item)); logActivity("modal_open", undefined, `Summary: ${item.title}`); }}>
               <LinearGradient colors={["#9b59b6", "#8e44ad"]} style={styles.premiumActionInner}>
                 <Feather name="image" size={18} color="#FFF" />
                 <Text style={styles.premiumActionTxt}>{buttonLabel("button_lesson_summary", "ملخص")}</Text>
@@ -2818,7 +2873,7 @@ export function LearnCopticScreen() {
             </TouchableOpacity>
           )}
           {!(item.hideKey?.includes("ش") || item.hideKey?.includes("ت")) && (
-            <TouchableOpacity style={styles.premiumActionBtn} onPress={() => { triggerHaptic(); setViewingOral(item); logActivity("modal_open", undefined, `Oral/Training: ${item.title}`); }}>
+            <TouchableOpacity style={styles.premiumActionBtn} onPress={async () => { triggerHaptic(); setViewingOral(await withDiskMedia(item)); logActivity("modal_open", undefined, `Oral/Training: ${item.title}`); }}>
               <LinearGradient colors={["#C8A951", "#8B6B1E"]} style={styles.premiumActionInner}>
                 <Feather name={(item.level === "2" || item.level === "المستوى الثاني") ? "book-open" : "mic"} size={18} color="#FFF" />
                 <Text style={styles.premiumActionTxt}>{buttonLabel("button_lesson_training", (item.level === "2" || item.level === "المستوى الثاني") ? "التدريب" : "الشفوي")}</Text>
