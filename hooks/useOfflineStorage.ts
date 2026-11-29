@@ -82,8 +82,6 @@ export async function saveEntries(entries: DictionaryEntry[]): Promise<void> {
     try {
       await FileSystem.writeAsStringAsync(filePath, json);
       await AsyncStorage.removeItem(KEYS.ENTRIES).catch(() => undefined);
-      // Authentic cache-landing signal (native file path) for the desktop
-      // notification bridge's first-launch queue wait.
       DeviceEventEmitter.emit("khmi_entries_saved");
       return;
     } catch {
@@ -91,7 +89,6 @@ export async function saveEntries(entries: DictionaryEntry[]): Promise<void> {
     }
   }
   await AsyncStorage.setItem(KEYS.ENTRIES, json);
-  // Same signal on the web/AsyncStorage success path.
   DeviceEventEmitter.emit("khmi_entries_saved");
 }
 

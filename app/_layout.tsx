@@ -1,6 +1,14 @@
 // ⚠️ هذا السطر يجب أن يكون في أعلى الملف قبل أي شيء آخر
 // يسجّل مهام الخلفية مع TaskManager فور تحميل التطبيق
 import "@/hooks/backgroundTasks";
+// @ts-ignore
+import { LocaleProvider } from "react-native-web/dist/cjs/modules/useLocale";
+// @ts-ignore
+import { LocaleProvider as LocaleProviderEsm } from "react-native-web/dist/modules/useLocale";
+// Direction: match the Android app exactly. Android runs the shared components with
+// I18nManager.isRTL=false on an LTR-locale device (hamburger left, drawer right,
+// Arabic content right-aligned by component styles), so web must NOT force a global
+// rtl layout. Input direction follows content below, like native text fields.
 if (typeof document !== "undefined") {
   const vs = document.createElement("style");
   vs.textContent = "*::-webkit-scrollbar{display:none !important;width:0 !important;height:0 !important}video{object-fit:contain !important;object-position:50% 50% !important;direction:ltr !important;margin-left:auto !important;margin-right:auto !important}[dir=\"auto\"]{unicode-bidi:plaintext !important}";
@@ -11,10 +19,16 @@ if (typeof document !== "undefined") {
   const fixInputs = () => {
     document.querySelectorAll("input,textarea").forEach((el: any) => {
       if (el.type && !["text", "search", ""].includes(el.type)) return;
-      if (el.dataset.khmiAlignSkip) return;
-      // Respect explicitly centered inputs (Android name screen centers its input);
-      // never override an input whose own style centers it.
-      if (getComputedStyle(el).textAlign === "center") { el.dataset.khmiAlignSkip = "1"; return; }
+      if (el.dataset.dirSkip) return;
+      if (!el.dataset.dirSeen) {
+        // First sight: respect inputs the app explicitly centers (e.g. the
+        // name-in-Coptic field, textAlign: "center" on Android too).
+        el.dataset.dirSeen = "1";
+        if (getComputedStyle(el).textAlign === "center") {
+          el.dataset.dirSkip = "1";
+          return;
+        }
+      }
       const txt = (el.value || el.placeholder || "").replace(/[\u2066-\u2069]/g, "");
       const m = /[A-Za-z\u0590-\u08FF\uFB1D-\uFEFC\u2C80-\u2CFF\u0370-\u03FF]/.exec(txt);
       const rtl = m ? /[\u0590-\u08FF\uFB1D-\uFEFC]/.test(m[0]) : true;
@@ -46,6 +60,7 @@ import {
   Cinzel_700Bold,
 } from "@expo-google-fonts/cinzel";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { DesktopUpdateNotice } from "@/components/DesktopUpdateNotice";
 import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useRef, useState, Suspense } from "react";
@@ -84,8 +99,6 @@ import { NotificationModal } from "@/components/NotificationModal";
 import { useEngagementNotifications } from "@/hooks/useEngagementNotifications";
 import { useAppUpdate, BACKGROUND_UPDATE_TASK } from "@/hooks/useAppUpdate";
 import { UpdateForcedModal } from "@/components/UpdateForcedModal";
-import { DesktopUpdateNotice } from "@/components/DesktopUpdateNotice";
-import { useDesktopNotificationBridge } from "@/hooks/useDesktopNotificationBridge";
 import * as TaskManager from 'expo-task-manager';
 import * as BackgroundFetch from 'expo-background-fetch';
 import * as Notifications from 'expo-notifications';
@@ -309,7 +322,6 @@ function AppContent() {
   useEngagementNotifications();
   const { notification, clearNotification } = useExpoPushNotifications(splashDone);
   const { updateInfo, skipUpdate } = useAppUpdate();
-  useDesktopNotificationBridge();
 
   const isMaintenanceActive = config.maintenance && !isAdminMode && isAdminLoaded && !isBypassed;
 
@@ -335,7 +347,8 @@ function AppContent() {
 
       {/* Desktop: mobile store update prompt disabled */}
 
-      {splashDone && <DesktopUpdateNotice />}
+      {/* Desktop (Electron) update notice: reads coptic-khmi-updates latest-<platform>.json */}
+      <DesktopUpdateNotice />
     </QueryClientProvider>
   );
 }
@@ -392,6 +405,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      <LocaleProvider direction="ltr"><LocaleProviderEsm direction="ltr">
       <SplashProvider>
         <LanguageProvider>
           <AdminProvider>
@@ -413,6 +427,7 @@ export default function RootLayout() {
           </AdminProvider>
         </LanguageProvider>
       </SplashProvider>
+      </LocaleProviderEsm></LocaleProvider>
     </SafeAreaProvider>
   );
 }

@@ -61,34 +61,39 @@ const SUB_SIZE = Math.min(Math.round(width * 0.03), 14);
 const ALPHA_SIZE = LOGO_SIZE;
 const WORD = ["Ⲭ", "ⲏ", "ⲙ", "ⲓ"];
 
-/* ─── صوت الويب — نفس ناقوس أندرويد الأصلي startup_bell.wav ───────────── */
-// Electron: autoplayPolicy no-user-gesture-required -> plays at startup like Android.
-// Browser PWA: autoplay may be blocked before a user gesture; we retry once on the
-// first tap/keypress and never claim audible playback without it.
-const STARTUP_BELL_URL = require("@/assets/sounds/startup_bell.wav");
-function playWebChime() {
-  let played = false;
-  const doPlay = () => {
-    if (played) return;
-    try {
-      const a = new window.Audio(STARTUP_BELL_URL);
-      a.volume = 1.0;
-      played = true;
-      const p = a.play();
-      if (p && typeof (p as any).catch === "function") {
-        (p as Promise<void>).catch(() => { played = false; deferToGesture(); });
+// Exact Android startup sound: the same startup_bell.wav asset the native app
+// plays (sha256 df4af4a9...). Never substitute a different sound: if playback
+// cannot start (browser autoplay policy or a decode failure), we retry the
+// same file on the first user gesture, and otherwise stay silent.
+const STARTUP_WAV = require("@/assets/sounds/startup_bell.wav");
+function playOriginalStartupSound() {
+  try {
+    const asset: any = STARTUP_WAV;
+    const url = typeof asset === "string" ? asset : (asset && asset.uri) || String(asset);
+    const el = new window.Audio(url);
+    el.volume = 1.0;
+    el.preload = "auto";
+    let done = false;
+    const attempt = (onBlocked: () => void) => {
+      if (done) return;
+      const pr = el.play();
+      if (pr && typeof pr.then === "function") {
+        pr.then(() => { done = true; }).catch(() => onBlocked());
       }
-    } catch (_) {
-      played = false;
-    }
-  };
-  const deferToGesture = () => {
-    const onGesture = () => doPlay();
-    window.addEventListener("pointerdown", onGesture, { once: true });
-    window.addEventListener("touchstart", onGesture, { once: true });
-    window.addEventListener("keydown", onGesture, { once: true });
-  };
-  doPlay();
+    };
+    const armGesture = () => {
+      if (done) return;
+      const once = () => attempt(() => armGesture());
+      window.addEventListener("pointerdown", once, { once: true });
+      window.addEventListener("touchstart", once, { once: true });
+      window.addEventListener("keydown", once, { once: true });
+    };
+    el.addEventListener("playing", () => { done = true; });
+    el.addEventListener("error", () => armGesture());
+    attempt(() => armGesture());
+  } catch (_) {
+    // No audio at all is acceptable; a different sound is not.
+  }
 }
 
 interface Props { onFinish: () => void }
@@ -143,7 +148,7 @@ export function SplashAnimation({ onFinish }: Props) {
         if (Platform.OS === "web") {
           if (!introSoundStarted) {
             introSoundStarted = true;
-            playWebChime();
+            playOriginalStartupSound();
           }
           audioSafetyTimer = setTimeout(() => {
             if (mounted) setAudioFinished(true);
