@@ -65,7 +65,8 @@
     "strip-ansi": "^7.2.0",
     "word-extractor": "^1.0.4",
     "zod": "^3.23.8",
-    "zod-validation-error": "^3.4.0"
+    "zod-validation-error": "^3.4.0",
+    "ogg-opus-decoder": "^1.7.5"
   },
   "description": "Coptic dictionary desktop app (Electron)",
   "build": {
